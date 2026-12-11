@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Condensing vs. Ventilating Beehive Thermodynamic Simulator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --warm: #f97316;
+      --brood: #ef4444;
+      --dry: #22c55e;
+      --wet: #3b82f6;
+      --frost: #bae6fd;
+      --vent: #a855f7;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 16px; color: var(--text);
+      background-color: var(--bg);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48.5' viewBox='0 0 28 48.5'%3E%3Cpath d='M14 0v8.08M14 8.08L28 16.17v16.16L14 40.42 0 32.33V16.17zM14 40.42v8.08' fill='none' stroke='%23f59e0b' stroke-opacity='0.22' stroke-width='1.2'/%3E%3C/svg%3E");
+      display: flex; flex-direction: column; align-items: center;
+    }
+    .container { max-width: 1140px; width: 100%; }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; line-height: 1.4; }
+    .expand-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 10px;
+    }
+    .expand-bar.visible { display: flex; }
+    .back-btn {
+      padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--accent); font-weight: 600; font-size: 0.84rem;
+      cursor: pointer; transition: 0.15s;
+    }
+    .back-btn:hover { border-color: var(--accent); background: #0f172a; }
+    .hives-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+      margin-bottom: 16px;
+    }
+    .hives-grid.has-expanded { grid-template-columns: 1fr; }
+    .hive-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; align-items: center; min-width: 0;
+      cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .hive-card:hover { border-color: #475569; }
+    .hives-grid.has-expanded .hive-card:not(.expanded) { display: none; }
+    .hive-card.expanded {
+      padding: 18px 20px; border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+    .hive-header { width: 100%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .hive-header h2 { margin: 0; font-size: 0.96rem; }
+    .hive-card.expanded .hive-header h2 { font-size: 1.2rem; }
+    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .zoom-hint {
+      font-size: 0.7rem; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px 7px; background: #0f172a; white-space: nowrap;
+    }
+    .hive-card.expanded .zoom-hint { color: var(--accent); border-color: var(--accent); }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap;
+    }
+    .hive-card.expanded .badge { font-size: 0.85rem; padding: 5px 12px; }
+    .badge.dry { background: rgba(34, 197, 94, 0.18); color: var(--dry); }
+    .badge.wet { background: rgba(59, 130, 246, 0.22); color: #60a5fa; }
+    .badge.frost { background: rgba(186, 230, 253, 0.25); color: var(--frost); }
+    .mode-switch {
+      width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      margin-bottom: 8px; cursor: default;
+    }
+    .hive-card.expanded .mode-switch { max-width: 680px; }
+    .vent-btn {
+      padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--muted); font-size: 0.76rem; font-weight: 700;
+      cursor: pointer; transition: 0.15s; text-align: center;
+    }
+    .vent-btn.active-cond { background: rgba(56, 189, 248, 0.18); color: var(--accent); border-color: var(--accent); }
+    .vent-btn.active-vent { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; border-color: var(--vent); }
+    .sealed-tag {
+      width: 100%; text-align: center; padding: 6px 8px; border-radius: 7px;
+      border: 1px solid var(--border); background: #0f172a; color: var(--accent);
+      font-size: 0.76rem; font-weight: 700; margin-bottom: 8px;
+    }
+    .hive-card.expanded .sealed-tag { max-width: 680px; font-size: 0.84rem; }
+    svg { width: 100%; max-width: 460px; height: auto; background: #0b1120; border-radius: 8px; border: 1px solid var(--border); }
+    .hive-card.expanded svg { max-width: 680px; }
+    @keyframes airFlow {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    .flow-stream {
+      stroke-dasharray: 6 8;
+      animation: airFlow var(--flow-dur, 1.4s) linear infinite;
+    }
+    .metrics {
+      width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+      margin-top: 10px;
+    }
+    .hive-card.expanded .metrics { max-width: 680px; gap: 10px; margin-top: 14px; }
+    .metric {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 6px; text-align: center; min-width: 0;
+    }
+    .hive-card.expanded .metric { padding: 12px 10px; }
+    .metric .val { font-size: 0.98rem; font-weight: 700; color: var(--text); }
+    .hive-card.expanded .metric .val { font-size: 1.28rem; }
+    .metric .lbl { font-size: 0.7rem; color: var(--muted); margin-top: 2px; line-height: 1.2; }
+    .hive-card.expanded .metric .lbl { font-size: 0.82rem; margin-top: 4px; }
+    .metric.extra-detail { display: none; }
+    .metric.full-span { grid-column: 1 / -1; }
+    .hive-card.expanded .metric.extra-detail { display: block; }
+    .hive-sliders {
+      width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+      cursor: default;
+    }
+    .hive-card.expanded .hive-sliders { max-width: 680px; gap: 16px; margin-top: 14px; padding-top: 14px; }
+    .hive-slider-group.full-span { grid-column: 1 / -1; }
+    .hive-slider-group label {
+      display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600;
+      color: var(--muted); margin-bottom: 4px;
+    }
+    .hive-card.expanded .hive-slider-group label { font-size: 0.9rem; }
+    .hive-slider-group label span:last-child { color: var(--accent); }
+    .controls {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 20px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px;
+      margin-bottom: 14px;
+    }
+    .sliders { display: flex; flex-direction: column; gap: 12px; justify-content: center; }
+    .slider-group label {
+      display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 600;
+      margin-bottom: 6px;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .cold-snap-box {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 9px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .cold-snap-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 0.84rem; font-weight: 700;
+    }
+    .snap-actions { display: flex; gap: 6px; }
+    .snap-btn {
+      padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--text); font-size: 0.76rem; font-weight: 700;
+      cursor: pointer; transition: 0.15s;
+    }
+    .snap-btn.playing { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .snap-btn.active-steady { background: rgba(56, 189, 248, 0.2); color: var(--accent); border-color: var(--accent); }
+    .mode-box {
+      display: flex; flex-direction: column; justify-content: center; gap: 12px;
+      border-left: 1px solid var(--border); padding-left: 18px;
+    }
+    .control-sub { display: flex; flex-direction: column; gap: 6px; }
+    .mode-title { font-size: 0.78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .toggle-row { display: flex; gap: 6px; }
+    .toggle-btn {
+      flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--muted); font-weight: 600; font-size: 0.82rem;
+      cursor: pointer; transition: 0.15s; text-align: center;
+    }
+    .toggle-btn.active {
+      background: var(--warm); color: #fff; border-color: var(--warm);
+    }
+    .toggle-btn.active-blue {
+      background: rgba(56, 189, 248, 0.22); color: var(--accent); border-color: var(--accent);
+    }
+    .toggle-btn.active-honey {
+      background: rgba(245, 158, 11, 0.22); color: #fbbf24; border-color: #f59e0b;
+    }
+    .legend {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 16px; display: flex; flex-wrap: wrap;
+      gap: 18px; justify-content: center; font-size: 0.82rem; color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .legend span { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .citations-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 18px; font-size: 0.78rem; color: var(--muted); line-height: 1.5;
+    }
+    .citations-box h3 {
+      margin: 0 0 8px; font-size: 0.8rem; color: var(--text);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .citations-list {
+      margin: 0; padding-left: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px;
+    }
+    .citations-list strong { color: var(--text); font-weight: 600; }
+    @media (max-width: 720px) {
+      .controls { grid-template-columns: 1fr; padding: 14px; }
+      .mode-box { border-left: none; border-top: 1px solid var(--border); padding-left: 0; padding-top: 12px; }
+      .citations-list { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      h1 { font-size: 1.1rem; }
+      .subtitle { font-size: 0.78rem; margin-bottom: 10px; }
+      .hives-grid { gap: 8px; margin-bottom: 12px; }
+      .hive-card { padding: 8px; border-radius: 10px; }
+      .hive-card.expanded { padding: 12px; }
+      .hive-header h2 { font-size: 0.74rem; }
+      .hive-card.expanded .hive-header h2 { font-size: 1.02rem; }
+      .badge { font-size: 0.62rem; padding: 2px 6px; }
+      .zoom-hint { font-size: 0.6rem; padding: 2px 5px; }
+      .vent-btn, .sealed-tag { font-size: 0.64rem; padding: 5px 4px; }
+      .metrics { gap: 4px; margin-top: 8px; }
+      .metric { padding: 5px 2px; border-radius: 6px; }
+      .metric .val { font-size: 0.74rem; }
+      .hive-card.expanded .metric .val { font-size: 1.02rem; }
+      .metric .lbl { font-size: 0.55rem; }
+      .hive-card.expanded .metric .lbl { font-size: 0.7rem; }
+      .hive-sliders { grid-template-columns: 1fr; gap: 6px; margin-top: 8px; padding-top: 8px; }
+      .hive-card.expanded .hive-sliders { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .hive-slider-group label { font-size: 0.68rem; }
+      .hive-card.expanded .hive-slider-group label { font-size: 0.78rem; }
+      .legend { font-size: 0.74rem; gap: 10px; padding: 10px; }
+      .citations-box { padding: 12px 14px; font-size: 0.72rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Condensing vs. Ventilating Hive Thermodynamic Simulator</h1>
+    <div class="subtitle">
+      Center vs. outer frame-channel baffling, lower entrance placement, 10/8-frame Single &amp; Double Deep geometry, honey burn &amp; lifespan estimator, Cold Snap timer, and ASHRAE Ch. 1, 16 &amp; 26 psychrometrics
+    </div>
+
+    <div class="expand-bar" id="expandBar">
+      <button class="back-btn" onclick="setExpanded(null)">← Show Both Hives Side by Side</button>
+      <button class="back-btn" id="switchHiveBtn" onclick="switchExpanded()"></button>
+    </div>
+
+    <div class="hives-grid" id="hivesGrid">
+      <!-- HIVE A: Condensing Baseline -->
+      <div class="hive-card" id="cardA" onclick="handleCardClick(event, 'A')">
+        <div class="hive-header">
+          <h2 id="titleA">Hive A: R-40 Top + R-1 Wood Walls</h2>
+          <div class="header-actions">
+            <span class="badge frost" id="badgeA">Mid-Wall Frost</span>
+            <span class="zoom-hint" id="hintA">⤢ Enlarge</span>
+          </div>
+        </div>
+        <div class="sealed-tag">Condensing Hive (Sealed Roof)</div>
+        <svg id="svgA" viewBox="0 0 420 365"></svg>
+        <div class="metrics" id="metricsA"></div>
+        <div class="hive-sliders">
+          <div class="hive-slider-group">
+            <label><span>Top Insulation</span><span id="topAVal">R-40</span></label>
+            <input type="range" id="topASlider" min="0" max="60" step="1" value="40" />
+          </div>
+          <div class="hive-slider-group">
+            <label><span>Added Wall Insul.</span><span id="wallAVal">R-0 (Wood)</span></label>
+            <input type="range" id="wallASlider" min="0" max="20" step="1" value="0" />
+          </div>
+          <div class="hive-slider-group full-span">
+            <label><span>Lower Front Entrance</span><span id="lowAVal">3.5 sq. in.</span></label>
+            <input type="range" id="lowASlider" min="0.5" max="14.0" step="0.5" value="3.5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- HIVE B: Switchable Condensing <-> Ventilating -->
+      <div class="hive-card" id="cardB" onclick="handleCardClick(event, 'B')">
+        <div class="hive-header">
+          <h2 id="titleB">Hive B: R-40 Top + R-7 Insulated Walls</h2>
+          <div class="header-actions">
+            <span class="badge dry" id="badgeB">Mid-Walls Dry</span>
+            <span class="zoom-hint" id="hintB">⤢ Enlarge</span>
+          </div>
+        </div>
+        <div class="mode-switch">
+          <button class="vent-btn" id="btnHiveBCond" onclick="setHiveBMode(false)">Condensing (Sealed)</button>
+          <button class="vent-btn active-vent" id="btnHiveBVent" onclick="setHiveBMode(true)">Ventilating (Top Vent)</button>
+        </div>
+        <svg id="svgB" viewBox="0 0 420 365"></svg>
+        <div class="metrics" id="metricsB"></div>
+        <div class="hive-sliders">
+          <div class="hive-slider-group">
+            <label><span>Top Insulation</span><span id="topBVal">R-40</span></label>
+            <input type="range" id="topBSlider" min="0" max="60" step="1" value="40" />
+          </div>
+          <div class="hive-slider-group">
+            <label><span>Added Wall Insul.</span><span id="wallBVal">R-7</span></label>
+            <input type="range" id="wallBSlider" min="0" max="20" step="1" value="7" />
+          </div>
+          <div class="hive-slider-group">
+            <label><span>Lower Front Entrance</span><span id="lowBVal">3.5 sq. in.</span></label>
+            <input type="range" id="lowBSlider" min="0.5" max="14.0" step="0.5" value="3.5" />
+          </div>
+          <div class="hive-slider-group" id="ventSizeGroup">
+            <label><span>Upper Vent Opening</span><span id="ventBVal">1.5 sq. in.</span></label>
+            <input type="range" id="ventBSlider" min="0.5" max="4.0" step="0.1" value="1.5" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="sliders">
+        <div class="slider-group">
+          <label>
+            <span>Outdoor Ambient Temperature</span>
+            <span id="tempVal" style="color:var(--accent);">10°F</span>
+          </label>
+          <input type="range" id="tempSlider" min="-10" max="40" step="1" value="10" />
+        </div>
+        <div class="slider-group">
+          <label>
+            <span>Condensing Baseline Internal RH</span>
+            <span id="rhVal" style="color:var(--accent);">70%</span>
+          </label>
+          <input type="range" id="rhSlider" min="40" max="100" step="1" value="70" />
+        </div>
+
+        <div class="cold-snap-box">
+          <div class="cold-snap-header">
+            <span>Cold Snap (<span id="snapStartVal">35°F</span> → <span id="snapTargetVal">10°F</span>)</span>
+            <span id="snapTimeVal" style="color:var(--accent);">Steady State</span>
+          </div>
+          <input type="range" id="snapSlider" min="0" max="24" step="0.5" value="24" />
+          <div class="snap-actions">
+            <button class="snap-btn" id="btnPlaySnap" onclick="togglePlaySnap()">▶ Run 24h Cold Snap</button>
+            <button class="snap-btn active-steady" id="btnSteady" onclick="setSteadyState()">Steady State (∞)</button>
+          </div>
+        </div>
+
+        <div class="control-sub">
+          <div class="mode-title">Hive Box &amp; Entrance Placement</div>
+          <div class="toggle-row">
+            <button class="toggle-btn active-blue" id="btn10Frame" onclick="setFrameCount(10)">10-Frame</button>
+            <button class="toggle-btn" id="btn8Frame" onclick="setFrameCount(8)">8-Frame</button>
+          </div>
+          <div class="toggle-row">
+            <button class="toggle-btn" id="btnSingleDeep" onclick="setBoxType(false)">Single Deep (9.6")</button>
+            <button class="toggle-btn active-blue" id="btnDoubleDeep" onclick="setBoxType(true)">Double Deep (19.3")</button>
+          </div>
+          <div class="toggle-row">
+            <button class="toggle-btn active-blue" id="btnEntCenter" onclick="setEntrancePos('center')">Center Entrance</button>
+            <button class="toggle-btn" id="btnEntSide" onclick="setEntrancePos('side')">Offset Side Entrance</button>
+          </div>
+          <div class="toggle-row">
+            <button class="toggle-btn active-blue" id="btnBotSolid" onclick="setBottomType(false)">Solid Bottom Board</button>
+            <button class="toggle-btn" id="btnBotScreened" onclick="setBottomType(true)">Open Screened Bottom</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-box">
+        <div class="control-sub">
+          <div class="mode-title">Cluster Thermoregulation Mode</div>
+          <div class="toggle-row">
+            <button class="toggle-btn active" id="btnBroodless" onclick="setMode(false)">
+              85°F Broodless<br><small style="font-weight:400;">Owens (1971)</small>
+            </button>
+            <button class="toggle-btn" id="btnBrood" onclick="setMode(true)">
+              93°F Brood Core<br><small style="font-weight:400;">Simpson (1961)</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="control-sub">
+          <div class="mode-title">Cluster Size</div>
+          <div class="toggle-row">
+            <button class="toggle-btn" id="btnSizeSmall" onclick="setClusterSize('small')">Small</button>
+            <button class="toggle-btn active-blue" id="btnSizeMed" onclick="setClusterSize('medium')">Medium</button>
+            <button class="toggle-btn" id="btnSizeLarge" onclick="setClusterSize('large')">Large</button>
+          </div>
+        </div>
+
+        <div class="control-sub">
+          <div class="mode-title">Cluster Vertical Placement</div>
+          <div class="toggle-row">
+            <button class="toggle-btn" id="btnPosBottom" onclick="setClusterPos('bottom')">Bottom</button>
+            <button class="toggle-btn active-blue" id="btnPosMid" onclick="setClusterPos('middle')">Middle</button>
+            <button class="toggle-btn" id="btnPosTop" onclick="setClusterPos('top')">Top</button>
+          </div>
+        </div>
+
+        <div class="control-sub">
+          <div class="mode-title">Full Honey Frame Pairs (Outer 6)</div>
+          <div class="toggle-row">
+            <button class="toggle-btn" id="btnPairInner" onclick="toggleHoneyPair('inner')">Frames 3 &amp; 8</button>
+            <button class="toggle-btn" id="btnPairMid" onclick="toggleHoneyPair('mid')">Frames 2 &amp; 9</button>
+            <button class="toggle-btn active-honey" id="btnPairOuter" onclick="toggleHoneyPair('outer')">Frames 1 &amp; 10</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="dot" style="background:#f97316;"></i> Warm Rising Humid Air / Exhaust</span>
+      <span><i class="dot" style="background:#38bdf8;"></i> Cold Intake / Sinking Perimeter Air</span>
+      <span><i class="dot" style="background:#f59e0b;"></i> Full Honey Frames</span>
+      <span><i class="dot" style="background:#3b82f6;"></i> Liquid Condensation &amp; Runoff</span>
+      <span><i class="dot" style="background:#e0f2fe;"></i> Crystalline Wall/Comb Frost (&lt;32°F)</span>
+    </div>
+
+    <div class="citations-box">
+      <h3>Sources &amp; Thermodynamic References</h3>
+      <ol class="citations-list">
+        <li><strong>ASHRAE Fundamentals (Ch. 1):</strong> Magnus-Tetens saturation vapor pressure and dew-point psychrometric equations.</li>
+        <li><strong>ASHRAE Fundamentals (Ch. 26):</strong> 1D steady-state Fourier conduction, softwood R-values (3/4" pine = R-0.94), and surface film resistances (ceiling 0.61, wall 0.68, floor 0.92, exterior 15 mph wind 0.17).</li>
+        <li><strong>ASHRAE Fundamentals (Ch. 16):</strong> Buoyancy stack-effect airflow, series-orifice effective flow area, and air changes per hour (ACH).</li>
+        <li><strong>Owens, C. D. (1971):</strong> <em>The Thermology of Wintering Honey Bee Colonies</em>, USDA Tech. Bull. No. 1429 — 85°F broodless cluster core regulation.</li>
+        <li><strong>Simpson, J. (1961):</strong> <em>Nest Climate Regulation in Honey Bee Colonies</em>, Science 133:1327–1333 — 93°F winter brood-nest core regulation.</li>
+        <li><strong>Southwick, E. E. (1985):</strong> <em>Allometric Relations, Metabolism, and Heat Conductance in Clusters of Honey Bees</em>, J. Comp. Physiol. B — cluster metabolic heat scaling.</li>
+        <li><strong>Mitchell, D. (2016, 2023):</strong> <em>J. Thermal Biology / J. R. Soc. Interface</em> — hive enclosure thermal conductance, nest-wall heat loss, and colony energy balance.</li>
+        <li><strong>Hesbach, W. (2020):</strong> <em>Condensing Hives</em>, Bee Culture — metabolic water vapor generation (~0.60 g H₂O per g honey oxidized; 0.1403 g/Wh) and honey caloric yield (15.4 kJ/g; 0.0866 lb/wk per W).</li>
+      </ol>
+    </div>
+  </div>
+
+  <script>
+    let broodMode = false;
+    let hiveBVentilating = true;
+    let isDoubleDeep = true;
+    let frameCount = 10;
+    let entrancePos = 'center'; // 'center' | 'side'
+    let isScreenedBottom = false;
+    let clusterSize = 'medium';
+    let clusterPos = 'middle';
+    let expandedHive = null;
+    let isSteadyState = true;
+    let snapTimerId = null;
+
+    const honeyPairs = {
+      inner: false,
+      mid: false,
+      outer: true
+    };
+
+    const tempSlider = document.getElementById('tempSlider');
+    const rhSlider = document.getElementById('rhSlider');
+    const snapSlider = document.getElementById('snapSlider');
+    const topASlider = document.getElementById('topASlider');
+    const wallASlider = document.getElementById('wallASlider');
+    const lowASlider = document.getElementById('lowASlider');
+    const topBSlider = document.getElementById('topBSlider');
+    const wallBSlider = document.getElementById('wallBSlider');
+    const lowBSlider = document.getElementById('lowBSlider');
+    const ventBSlider = document.getElementById('ventBSlider');
+
+    function handleCardClick(event, hiveId) {
+      if (event.target.closest('.hive-sliders, .mode-switch, input, label, button')) return;
+      setExpanded(expandedHive === hiveId ? null : hiveId);
+    }
+
+    function switchExpanded() {
+      if (expandedHive === 'A') setExpanded('B');
+      else if (expandedHive === 'B') setExpanded('A');
+    }
+
+    function setExpanded(hiveId) {
+      expandedHive = hiveId;
+      const grid = document.getElementById('hivesGrid');
+      const cardA = document.getElementById('cardA');
+      const cardB = document.getElementById('cardB');
+      const expandBar = document.getElementById('expandBar');
+      const switchBtn = document.getElementById('switchHiveBtn');
+      const hintA = document.getElementById('hintA');
+      const hintB = document.getElementById('hintB');
+
+      grid.classList.toggle('has-expanded', hiveId !== null);
+      cardA.classList.toggle('expanded', hiveId === 'A');
+      cardB.classList.toggle('expanded', hiveId === 'B');
+      expandBar.classList.toggle('visible', hiveId !== null);
+
+      hintA.textContent = hiveId === 'A' ? '⤡ Shrink' : '⤢ Enlarge';
+      hintB.textContent = hiveId === 'B' ? '⤡ Shrink' : '⤢ Enlarge';
+
+      if (hiveId === 'A') {
+        switchBtn.textContent = 'Switch to Hive B →';
+      } else if (hiveId === 'B') {
+        switchBtn.textContent = 'Switch to Hive A →';
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && expandedHive !== null) {
+        setExpanded(null);
+      }
+    });
+
+    function setMode(isBrood) {
+      broodMode = isBrood;
+      document.getElementById('btnBroodless').classList.toggle('active', !isBrood);
+      document.getElementById('btnBrood').classList.toggle('active', isBrood);
+      update();
+    }
+
+    function setFrameCount(count) {
+      frameCount = count;
+      document.getElementById('btn10Frame').classList.toggle('active-blue', count === 10);
+      document.getElementById('btn8Frame').classList.toggle('active-blue', count === 8);
+      document.getElementById('btnPairInner').textContent = count === 10 ? 'Frames 3 & 8' : 'Frames 3 & 6';
+      document.getElementById('btnPairMid').textContent = count === 10 ? 'Frames 2 & 9' : 'Frames 2 & 7';
+      document.getElementById('btnPairOuter').textContent = count === 10 ? 'Frames 1 & 10' : 'Frames 1 & 8';
+      update();
+    }
+
+    function setBoxType(doubleDeep) {
+      isDoubleDeep = doubleDeep;
+      document.getElementById('btnSingleDeep').classList.toggle('active-blue', !doubleDeep);
+      document.getElementById('btnDoubleDeep').classList.toggle('active-blue', doubleDeep);
+      update();
+    }
+
+    function setEntrancePos(pos) {
+      entrancePos = pos;
+      document.getElementById('btnEntCenter').classList.toggle('active-blue', pos === 'center');
+      document.getElementById('btnEntSide').classList.toggle('active-blue', pos === 'side');
+      update();
+    }
+
+    function setBottomType(screened) {
+      isScreenedBottom = screened;
+      document.getElementById('btnBotSolid').classList.toggle('active-blue', !screened);
+      document.getElementById('btnBotScreened').classList.toggle('active-blue', screened);
+      update();
+    }
+
+    function setClusterSize(size) {
+      clusterSize = size;
+      document.getElementById('btnSizeSmall').classList.toggle('active-blue', size === 'small');
+      document.getElementById('btnSizeMed').classList.toggle('active-blue', size === 'medium');
+      document.getElementById('btnSizeLarge').classList.toggle('active-blue', size === 'large');
+      update();
+    }
+
+    function setClusterPos(pos) {
+      clusterPos = pos;
+      document.getElementById('btnPosBottom').classList.toggle('active-blue', pos === 'bottom');
+      document.getElementById('btnPosMid').classList.toggle('active-blue', pos === 'middle');
+      document.getElementById('btnPosTop').classList.toggle('active-blue', pos === 'top');
+      update();
+    }
+
+    function toggleHoneyPair(key) {
+      honeyPairs[key] = !honeyPairs[key];
+      const btnId = key === 'inner' ? 'btnPairInner' : (key === 'mid' ? 'btnPairMid' : 'btnPairOuter');
+      document.getElementById(btnId).classList.toggle('active-honey', honeyPairs[key]);
+      update();
+    }
+
+    function setHiveBMode(isVent) {
+      hiveBVentilating = isVent;
+      document.getElementById('btnHiveBCond').className = isVent ? 'vent-btn' : 'vent-btn active-cond';
+      document.getElementById('btnHiveBVent').className = isVent ? 'vent-btn active-vent' : 'vent-btn';
+      document.getElementById('ventSizeGroup').style.display = isVent ? 'block' : 'none';
+      update();
+    }
+
+    function stopSnapAnimation() {
+      if (snapTimerId !== null) {
+        clearInterval(snapTimerId);
+        snapTimerId = null;
+      }
+      const playBtn = document.getElementById('btnPlaySnap');
+      playBtn.classList.remove('playing');
+      playBtn.textContent = '▶ Run 24h Cold Snap';
+    }
+
+    function setSteadyState() {
+      stopSnapAnimation();
+      isSteadyState = true;
+      snapSlider.value = 24;
+      document.getElementById('btnSteady').classList.add('active-steady');
+      update();
+    }
+
+    function togglePlaySnap() {
+      if (snapTimerId !== null) {
+        stopSnapAnimation();
+        return;
+      }
+      isSteadyState = false;
+      document.getElementById('btnSteady').classList.remove('active-steady');
+      snapSlider.value = 0;
+      update();
+
+      const playBtn = document.getElementById('btnPlaySnap');
+      playBtn.classList.add('playing');
+      playBtn.textContent = '⏸ Pause Cold Snap';
+
+      snapTimerId = setInterval(() => {
+        let nextVal = parseFloat(snapSlider.value) + 0.5;
+        if (nextVal >= 24) {
+          snapSlider.value = 24;
+          update();
+          stopSnapAnimation();
+        } else {
+          snapSlider.value = nextVal;
+          update();
+        }
+      }, 220);
+    }
+
+    snapSlider.addEventListener('input', () => {
+      stopSnapAnimation();
+      isSteadyState = false;
+      document.getElementById('btnSteady').classList.remove('active-steady');
+      update();
+    });
+
+    function getHoneyPhysics() {
+      const activeCount = (honeyPairs.inner ? 1 : 0) + (honeyPairs.mid ? 1 : 0) + (honeyPairs.outer ? 1 : 0);
+      const rInWall = 0.68 + (honeyPairs.outer ? 0.47 : 0.0) + (honeyPairs.mid ? 0.12 : 0.0) + (honeyPairs.inner ? 0.12 : 0.0);
+      // Lateral conductance between center cluster channels and outer wall channels (BTU/(hr·°F))
+      // Capped outer honey frames block lateral air mixing across frame slots
+      const uaLateralBtu = (isDoubleDeep ? 7.8 : 4.2) - activeCount * (isDoubleDeep ? 1.05 : 0.55);
+
+      const frameScale = frameCount === 8 ? 0.86 : 1.0;
+      const baseWhPerF = (isDoubleDeep ? 5.50 : 2.75) * frameScale;
+      const perPairWhPerF = isDoubleDeep ? 3.20 : 1.60;
+      const thermalCapWhPerF = baseWhPerF + activeCount * perPairWhPerF;
+
+      const baseHoneyLb = isDoubleDeep ? 8.0 : 4.0;
+      const perPairHoneyLb = isDoubleDeep ? 22.0 : 11.0;
+      const totalHoneyLb = baseHoneyLb + activeCount * perPairHoneyLb;
+
+      return { rInWall, uaLateralBtu, thermalCapWhPerF, totalHoneyLb };
+    }
+
+    function isFrameHoney(index) {
+      if (honeyPairs.outer && (index === 0 || index === frameCount - 1)) return true;
+      if (honeyPairs.mid && (index === 1 || index === frameCount - 2)) return true;
+      if (honeyPairs.inner && (index === 2 || index === frameCount - 3)) return true;
+      return false;
+    }
+
+    function getBoxGeometry() {
+      const topFloorAreaFt2 = frameCount === 8 ? 1.90 : 2.24;
+      const wallAreaFt2 = (frameCount === 8 ? 5.12 : 5.50) * (isDoubleDeep ? 2 : 1);
+      const stackHeightFt = isDoubleDeep ? 1.60 : 0.85;
+      const netAirVolFt3 = (frameCount === 8 ? 1.31 : 1.55) * (isDoubleDeep ? 2 : 1);
+      return { topFloorAreaFt2, wallAreaFt2, stackHeightFt, netAirVolFt3 };
+    }
+
+    function satVaporDensityGm3(tempF) {
+      const tC = (tempF - 32) * (5 / 9);
+      const esHpa = 6.112 * Math.exp((17.625 * tC) / (243.04 + tC));
+      return (esHpa * 100 * 18.015) / (8.3145 * (tC + 273.15));
+    }
+
+    function calcDewPointF(tempF, rh) {
+      const tempC = (tempF - 32) * (5 / 9);
+      const a = 17.625, b = 243.04;
+      const rhClamped = Math.max(5.0, Math.min(100.0, rh));
+      const alpha = Math.log(rhClamped / 100) + (a * tempC) / (b + tempC);
+      const dpC = (b * alpha) / (a - alpha);
+      return dpC * (9 / 5) + 32;
+    }
+
+    function calcSurfaceTempF(tIn, tOut, rAdded, rIn = 0.68) {
+      const rOut = 0.17, rWood = 0.94;
+      const rTotal = rIn + rWood + rAdded + rOut;
+      return tIn - (rIn / rTotal) * (tIn - tOut);
+    }
+
+    function solveEquilibrium(tAmbient, rTopAdded, rWallAdded, lowerSqIn, isVentilating, ventSqIn, rInWall, uaLateralBtu, geom) {
+      const coreTemp = broodMode ? 93.0 : 85.0;
+
+      const rTopTotal = 0.61 + 0.94 + rTopAdded + 0.17;
+      const rWallTotal = rInWall + 0.94 + rWallAdded + 0.17;
+      const rBotTotal = isScreenedBottom ? 0.55 : (0.92 + 0.94 + 0.0 + 0.17);
+
+      const uaTopBtu = geom.topFloorAreaFt2 / rTopTotal;
+      const uaSideWallsBtu = geom.wallAreaFt2 / rWallTotal;
+      const uaBotBtu = geom.topFloorAreaFt2 / rBotTotal;
+
+      // 2-zone frame-channel coupling: outer wall channels sit behind lateral comb resistance
+      const outerCoupling = uaLateralBtu / (uaLateralBtu + uaSideWallsBtu);
+      const uaWallsEffectiveBtu = uaTopBtu + uaBotBtu + (uaSideWallsBtu * outerCoupling);
+
+      // Open screened bottom allows continuous wind/buoyancy exchange across the floor
+      const isOffset = entrancePos === 'side';
+      const screenInfilBtu = isScreenedBottom ? 2.40 : 0.0;
+      const screenCfm = isScreenedBottom ? 1.45 : 0.0;
+      const uaLowEntBtu = (0.23 + 0.12 * lowerSqIn) * (isOffset ? 0.85 : 1.0) + screenInfilBtu;
+      const cfmLowExchange = 0.055 * lowerSqIn * (isOffset ? 0.85 : 1.0) + screenCfm;
+
+      const sizeRMult = clusterSize === 'small' ? 1.28 : (clusterSize === 'large' ? 0.78 : 1.0);
+      const sizeBasalMult = clusterSize === 'small' ? 0.78 : (clusterSize === 'large' ? 1.28 : 1.0);
+      const rClusterBase = (broodMode ? 2.1 : 2.4) * sizeRMult;
+      const basalWatts = (broodMode ? 12.0 : 9.0) * sizeBasalMult;
+
+      const topVentShortCircuit = (isVentilating && clusterPos === 'top') ? 1.18 : 1.0;
+      const bottomDraftPenalty = (clusterPos === 'bottom') ? (isOffset ? 0.30 : 0.65) : 0.0;
+      const pathResistMult = isOffset ? 0.88 : 1.0;
+      const stripCoeff = isOffset ? 0.12 : 0.16;
+
+      let cfmStack = 0.0;
+      let cfmTotal = cfmLowExchange;
+      let watts = basalWatts;
+      let tCenterMean = tAmbient + 20.0;
+      let rEnv = 1.0;
+      let rCluster = rClusterBase;
+
+      for (let i = 0; i < 6; i++) {
+        let uaVentBtu = 0.0;
+        if (isVentilating) {
+          const aEffSqIn = (lowerSqIn * ventSqIn) / Math.sqrt(lowerSqIn * lowerSqIn + ventSqIn * ventSqIn) * 1.15;
+          const aEffFt2 = aEffSqIn / 144.0;
+          const dtPos = Math.max(1.0, tCenterMean - tAmbient);
+          const tAbs = Math.max(400.0, tCenterMean + 459.67);
+          const vStackFps = 0.65 * Math.sqrt(2.0 * 32.174 * geom.stackHeightFt * (dtPos / tAbs));
+          const vTotalFps = vStackFps + 0.75;
+          cfmStack = 60.0 * aEffFt2 * vTotalFps * pathResistMult;
+          uaVentBtu = 1.08 * cfmStack * 1.20 * topVentShortCircuit;
+        }
+        cfmTotal = isVentilating ? (cfmStack + cfmLowExchange * 0.35) : cfmLowExchange;
+        rCluster = rClusterBase / (1.0 + stripCoeff * cfmTotal);
+        const uaTotalBtu = uaWallsEffectiveBtu + uaLowEntBtu + uaVentBtu;
+        rEnv = 1.0 / (uaTotalBtu * 0.29307);
+        watts = Math.max(basalWatts, (coreTemp - tAmbient) / (rCluster + rEnv)) + bottomDraftPenalty;
+        tCenterMean = tAmbient + watts * rEnv;
+      }
+
+      // Outer frame channels are cooler than center channels due to lateral comb baffling
+      const tOuterMean = tAmbient + (tCenterMean - tAmbient) * outerCoupling;
+
+      const wallFactor = Math.min(1, rWallAdded / 7);
+      const boxStratMult = isDoubleDeep ? 1.45 : 1.0;
+      const baseStrat = (5.0 - 1.0 * wallFactor) * boxStratMult * (isVentilating ? 0.72 : 1.0);
+      const posShiftUpper = clusterPos === 'top' ? 2.2 : (clusterPos === 'bottom' ? -1.8 : 0.0);
+      const posShiftLower = clusterPos === 'top' ? -2.8 : (clusterPos === 'bottom' ? 1.8 : 0.0);
+      const lowCooling = (lowerSqIn - 3.5) * 0.22;
+
+      const screenChill = isScreenedBottom ? 5.5 : 0.0;
+      const tCavUpper = tCenterMean + baseStrat + posShiftUpper;
+      const tCavLower = Math.max(tAmbient, tCenterMean - baseStrat + posShiftLower - Math.max(-1.0, lowCooling) - screenChill);
+      const tOuterLower = Math.max(tAmbient, tOuterMean - baseStrat * 0.85 + posShiftLower - Math.max(-1.0, lowCooling) - screenChill * 0.6);
+
+      const tCeiling = calcSurfaceTempF(tCavUpper, tAmbient, rTopAdded, 0.61);
+      const tMidWall = calcSurfaceTempF(tOuterMean, tAmbient, rWallAdded, rInWall);
+      const tLowWall = calcSurfaceTempF(tOuterLower, tAmbient, rWallAdded, rInWall);
+      const tBottom = isScreenedBottom
+        ? tAmbient + (tCavLower - tAmbient) * 0.30
+        : calcSurfaceTempF(tCavLower, tAmbient, 0.0, 0.92);
+
+      return {
+        coreTemp, tCenterMean, tOuterMean, tCavUpper, tCavLower,
+        tCeiling, tMidWall, tLowWall, tBottom, watts, rEnv, rCluster, cfmTotal
+      };
+    }
+
+    function simulateHive(tOut, baseRh, rTopAdded, rWallAdded, lowerSqIn, isVentilating, ventSqIn, elapsedHours) {
+      const geom = getBoxGeometry();
+      const { rInWall, uaLateralBtu, thermalCapWhPerF, totalHoneyLb } = getHoneyPhysics();
+
+      const eq = solveEquilibrium(tOut, rTopAdded, rWallAdded, lowerSqIn, isVentilating, ventSqIn, rInWall, uaLateralBtu, geom);
+      const tauHours = thermalCapWhPerF / ((1.0 / eq.rEnv) + (1.0 / eq.rCluster));
+
+      let tCenterMean = eq.tCenterMean;
+      let tOuterMean = eq.tOuterMean;
+      let tCavUpper = eq.tCavUpper;
+      let tCavLower = eq.tCavLower;
+      let tCeiling = eq.tCeiling;
+      let tMidWall = eq.tMidWall;
+      let tLowWall = eq.tLowWall;
+      let tBottom = eq.tBottom;
+      let watts = eq.watts;
+      let cfmTotal = eq.cfmTotal;
+      let tEffectiveOut = tOut;
+
+      if (!isSteadyState) {
+        const tPreSnap = Math.max(tOut + 15.0, 35.0);
+        const preEq = solveEquilibrium(tPreSnap, rTopAdded, rWallAdded, lowerSqIn, isVentilating, ventSqIn, rInWall, uaLateralBtu, geom);
+        const decay = Math.exp(-elapsedHours / tauHours);
+
+        tEffectiveOut = tOut + (tPreSnap - tOut) * decay;
+        tCenterMean = eq.tCenterMean + (preEq.tCenterMean - eq.tCenterMean) * decay;
+        tOuterMean = eq.tOuterMean + (preEq.tOuterMean - eq.tOuterMean) * decay;
+        tCavUpper = eq.tCavUpper + (preEq.tCavUpper - eq.tCavUpper) * decay;
+        tCavLower = eq.tCavLower + (preEq.tCavLower - eq.tCavLower) * decay;
+        tCeiling = eq.tCeiling + (preEq.tCeiling - eq.tCeiling) * decay;
+        tMidWall = eq.tMidWall + (preEq.tMidWall - eq.tMidWall) * decay;
+        tLowWall = eq.tLowWall + (preEq.tLowWall - eq.tLowWall) * decay;
+        tBottom = eq.tBottom + (preEq.tBottom - eq.tBottom) * decay;
+        watts = eq.watts + (preEq.watts - eq.watts) * decay;
+        cfmTotal = eq.cfmTotal + (preEq.cfmTotal - eq.cfmTotal) * decay;
+      }
+
+      const ach = (cfmTotal * 60.0) / geom.netAirVolFt3;
+      const vaporGhr = watts * 0.1403;
+
+      const honeyLbPerDay = watts * 0.01237;
+      const honeyLbPerWeek = watts * 0.08658;
+      const honeyLbPerMonth = honeyLbPerDay * 30.0;
+      const honeyDaysLeft = totalHoneyLb / honeyLbPerDay;
+
+      const sizePopFactor = clusterSize === 'small' ? 0.65 : (clusterSize === 'large' ? 1.40 : 1.0);
+      const wattsPerMedEq = watts / sizePopFactor;
+      const lifeMid = Math.max(85, Math.min(185, 215 - wattsPerMedEq * 4.2));
+      const lifeLow = Math.round(lifeMid - 15);
+      const lifeHigh = Math.round(lifeMid + 15);
+      const wearLabel = wattsPerMedEq <= 13.5 ? 'Low Wear' : (wattsPerMedEq <= 21.5 ? 'Moderate Wear' : 'High Wear');
+
+      // Channeling effect on RH:
+      // Center top-venting pulls ~75% of airflow up center channels; outer channels stay less flushed (higher RH)
+      // Offset side entrance routes more air through outer channels, improving outer flushing
+      let effectiveRh = baseRh;
+      let outerRh = baseRh;
+      if (isVentilating) {
+        const outdoorVaporGm3 = satVaporDensityGm3(tEffectiveOut) * 0.65;
+        const centerShare = entrancePos === 'side' ? 0.58 : 0.75;
+        const outerShare = 1.0 - centerShare;
+        const centerFlowM3Hr = Math.max(0.20, cfmTotal * centerShare * 1.699);
+        const outerFlowM3Hr = Math.max(0.14, cfmTotal * (outerShare + 0.12) * 1.699);
+
+        const centerVaporGm3 = outdoorVaporGm3 + (vaporGhr * 0.72 / centerFlowM3Hr);
+        effectiveRh = Math.min(100.0, Math.max(15.0, (centerVaporGm3 / satVaporDensityGm3(tCavUpper)) * 100.0));
+
+        const outerVaporGm3 = outdoorVaporGm3 + (vaporGhr * 0.28 / outerFlowM3Hr);
+        outerRh = Math.min(100.0, Math.max(20.0, (outerVaporGm3 / satVaporDensityGm3(tOuterMean)) * 100.0));
+      } else {
+        const screenDilution = isScreenedBottom ? 6.0 : 0.0;
+        effectiveRh = Math.min(100.0, Math.max(25.0, baseRh - (lowerSqIn - 3.5) * 0.85 - screenDilution));
+      }
+
+      const dewPoint = calcDewPointF(tCavUpper, effectiveRh);
+      // In condensing mode, absolute humidity (dew point) from cluster reaches outer channels;
+      // outer channel RH rises toward 100% as it cools below dewPoint
+      const outerDewPoint = isVentilating ? calcDewPointF(tOuterMean, outerRh) : dewPoint;
+      if (!isVentilating) {
+        outerRh = Math.min(100.0, Math.max(effectiveRh, (satVaporDensityGm3(tCavUpper) * (effectiveRh / 100.0) / satVaporDensityGm3(tOuterMean)) * 100.0));
+      }
+
+      const ceilingWet = tCeiling < dewPoint;
+      const ceilingFrost = ceilingWet && tCeiling < 32.0;
+      const midWallWet = tMidWall < outerDewPoint;
+      const midWallFrost = midWallWet && tMidWall < 32.0;
+      const floorCanPool = !isScreenedBottom;
+      const lowWallWet = tLowWall < outerDewPoint || (floorCanPool && tBottom < dewPoint);
+      const lowWallFrost = (tLowWall < outerDewPoint && tLowWall < 32.0) || (floorCanPool && tBottom < dewPoint && tBottom < 32.0);
+
+      return {
+        coreTemp: eq.coreTemp, tCavUpper, tCenterMean, tOuterMean, tCeiling, tMidWall, tLowWall, tBottom,
+        dewPoint, outerDewPoint, watts, vaporGhr, honeyLbPerWeek, honeyLbPerMonth, totalHoneyLb, honeyDaysLeft,
+        lifeLow, lifeHigh, wearLabel, effectiveRh, outerRh, cfm: cfmTotal, ach, tauHours, isVentilating,
+        ceilingWet, ceilingFrost, midWallWet, midWallFrost, lowWallWet, lowWallFrost, tEffectiveOut
+      };
+    }
+
+    function renderHiveSVG(svgId, tOut, rTopAdded, rWallAdded, lowerSqIn, ventSqIn, data) {
+      const svg = document.getElementById(svgId);
+      const hasWallInsul = rWallAdded > 0;
+      const insulWidth = hasWallInsul ? 24 : 0;
+      const boxInset = frameCount === 8 ? 22 : 0;
+
+      const roofLeft = 34 + boxInset;
+      const roofWidth = 352 - 2 * boxInset;
+      const coverLeft = 44 + boxInset;
+      const coverWidth = 332 - 2 * boxInset;
+
+      const wallXLeft = 46 + boxInset + insulWidth;
+      const wallXRight = 374 - boxInset - insulWidth;
+      const innerLeft = wallXLeft + 12;
+      const innerRight = wallXRight - 12;
+      const innerWidth = innerRight - innerLeft;
+
+      // Dynamic lower entrance gap width & position (Center vs Offset Side)
+      const maxGap = Math.min(130, coverWidth - 40);
+      const gapWidth = 10 + ((lowerSqIn - 0.5) / 13.5) * (maxGap - 10);
+      const halfGap = gapWidth / 2;
+      const entCenterX = entrancePos === 'side' ? (innerLeft + 14 + halfGap) : 210;
+      const gapLeft = entCenterX - halfGap;
+      const gapRight = entCenterX + halfGap;
+      const botLeftW = Math.max(0, gapLeft - coverLeft);
+      const botRightW = Math.max(0, (coverLeft + coverWidth) - gapRight);
+
+      const coldStress = Math.max(0, Math.min(1, (40 - data.tEffectiveOut) / 50));
+      const insulRelief = Math.min(1, rWallAdded / 7);
+      const draftShrink = data.isVentilating ? 0.06 : Math.max(0, (lowerSqIn - 5) * 0.004);
+      const sizeScale = clusterSize === 'small' ? 0.76 : (clusterSize === 'large' ? 1.18 : 1.0);
+      const rx = Math.min(innerWidth * 0.44, (innerWidth * (0.29 + 0.04 * insulRelief - draftShrink)) * (1 - coldStress * (0.30 - 0.14 * insulRelief)) * sizeScale);
+      const ry = Math.min(54, (44 + 5 * insulRelief) * (1 - coldStress * 0.15) * sizeScale);
+
+      const cy = clusterPos === 'top' ? 148 : (clusterPos === 'bottom' ? 238 : 196);
+      const plumeStartY = Math.max(106, cy - ry + 4);
+
+      let framesHTML = '';
+      const framePitch = innerWidth / frameCount;
+      for (let i = 0; i < frameCount; i++) {
+        const fx = innerLeft + i * framePitch + framePitch * 0.20;
+        const fw = framePitch * 0.60;
+        const isOuterEdge = (i === 0 || i === frameCount - 1);
+        const isHoney = isFrameHoney(i);
+        const frameFill = (isOuterEdge && data.midWallFrost)
+          ? '#bae6fd'
+          : (isOuterEdge && data.midWallWet)
+            ? '#60a5fa'
+            : (isHoney ? '#f59e0b' : '#78350f');
+        const frameOp = isHoney ? '0.78' : '0.38';
+        if (isDoubleDeep) {
+          framesHTML += `<rect x="${fx.toFixed(1)}" y="108" width="${fw.toFixed(1)}" height="82" rx="2" fill="${frameFill}" opacity="${frameOp}" stroke="#92400e" stroke-width="1"/>`;
+          framesHTML += `<rect x="${fx.toFixed(1)}" y="198" width="${fw.toFixed(1)}" height="84" rx="2" fill="${frameFill}" opacity="${frameOp}" stroke="#92400e" stroke-width="1"/>`;
+        } else {
+          framesHTML += `<rect x="${fx.toFixed(1)}" y="114" width="${fw.toFixed(1)}" height="168" rx="2" fill="${frameFill}" opacity="${frameOp}" stroke="#92400e" stroke-width="1"/>`;
+        }
+      }
+
+      const seamHTML = isDoubleDeep
+        ? `<line x1="${wallXLeft}" y1="194" x2="${wallXLeft + 12}" y2="194" stroke="#78350f" stroke-width="2"/><line x1="${wallXRight - 12}" y1="194" x2="${wallXRight}" y2="194" stroke="#78350f" stroke-width="2"/>`
+        : '';
+
+      let moistureHTML = '';
+      if (data.ceilingFrost) {
+        moistureHTML += `<rect x="${coverLeft}" y="96" width="${coverWidth}" height="6" fill="#e0f2fe" opacity="0.9"/>`;
+      } else if (data.ceilingWet) {
+        for (let x = innerLeft + 14; x <= innerRight - 14; x += 28) {
+          moistureHTML += `<circle cx="${x}" cy="99" r="3" fill="#3b82f6"/>`;
+        }
+      }
+
+      if (data.midWallFrost) {
+        moistureHTML += `
+          <rect x="${innerLeft}" y="98" width="7" height="190" fill="#e0f2fe" opacity="0.88"/>
+          <rect x="${innerRight - 7}" y="98" width="7" height="190" fill="#e0f2fe" opacity="0.88"/>
+          <text x="210" y="346" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="700">${data.ceilingFrost ? 'FROST ON CEILING, WALLS &amp; FRAMES' : 'FROST ON OUTER CHANNELS &amp; WALLS'}</text>
+        `;
+      } else if (data.midWallWet) {
+        for (let y = 116; y <= 276; y += 22) {
+          moistureHTML += `<circle cx="${innerLeft + 4}" cy="${y}" r="3.2" fill="#3b82f6"/>`;
+          moistureHTML += `<circle cx="${innerRight - 4}" cy="${y}" r="3.2" fill="#3b82f6"/>`;
+        }
+        moistureHTML += `<path d="M ${innerLeft + 4} 130 L ${innerLeft + 4} 282 M ${innerRight - 4} 130 L ${innerRight - 4} 282" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4,3"/>`;
+        moistureHTML += `<text x="210" y="346" text-anchor="middle" fill="#60a5fa" font-size="11" font-weight="700">${data.ceilingWet ? 'CONDENSING ON CEILING &amp; WALLS' : 'CONDENSATION ON OUTER CHANNELS'}</text>`;
+      } else if (data.lowWallWet) {
+        const floorColor = data.lowWallFrost ? '#bae6fd' : '#3b82f6';
+        for (let y = 258; y <= 284; y += 12) {
+          moistureHTML += `<circle cx="${innerLeft + 4}" cy="${y}" r="2.8" fill="${floorColor}"/>`;
+          moistureHTML += `<circle cx="${innerRight - 4}" cy="${y}" r="2.8" fill="${floorColor}"/>`;
+        }
+        if (!isScreenedBottom) {
+          if (data.lowWallFrost) {
+            moistureHTML += `<rect x="${innerLeft + 10}" y="286" width="${(innerWidth - 20).toFixed(1)}" height="5" fill="#e0f2fe" opacity="0.85"/>`;
+          } else {
+            for (let x = innerLeft + 16; x <= innerRight - 16; x += 24) {
+              if (x < gapLeft - 4 || x > gapRight + 4) {
+                moistureHTML += `<circle cx="${x}" cy="288" r="2.6" fill="#3b82f6"/>`;
+              }
+            }
+          }
+        }
+        const statusText = data.ceilingFrost
+          ? 'CEILING FROST • MID-WALLS DRY'
+          : data.ceilingWet
+            ? 'CEILING CONDENSING • MID-WALLS DRY'
+            : data.lowWallFrost
+              ? 'MID-WALLS DRY • FROST ON LOWER RIM / FLOOR'
+              : 'MID-WALLS DRY • CONDENSING ON LOWER RIM / FLOOR';
+        moistureHTML += `<text x="210" y="346" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">${statusText}</text>`;
+      } else {
+        moistureHTML += `<text x="210" y="346" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">ALL INTERIOR SURFACES ABOVE DEW POINT</text>`;
+      }
+
+      const topLabel = data.isVentilating
+        ? `R-${rTopAdded} TOP + ${ventSqIn.toFixed(1)} sq. in. UPPER VENT`
+        : (rTopAdded > 0
+            ? `R-${rTopAdded} TOP INSULATION (Sealed Roof — Zero Top Vents)`
+            : `NO ADDED TOP INSULATION (Uninsulated Wood Roof)`);
+
+      const thermalDrive = Math.max(4, data.tCavUpper - data.tMidWall) + (data.watts * 0.25);
+      const speedMetric = data.isVentilating ? (data.cfm * 18 + thermalDrive * 0.45) : (thermalDrive * 0.85);
+      const flowDur = Math.max(0.42, Math.min(2.6, 2.9 - speedMetric * 0.065)).toFixed(2);
+      const wallDropDur = Math.max(0.55, Math.min(3.0, 3.2 - Math.max(2, data.tCavUpper - data.tMidWall) * 0.14)).toFixed(2);
+
+      const rhNorm = Math.max(0, Math.min(1, (data.effectiveRh - 25) / 75));
+      const warmStrokeW = (1.6 + rhNorm * 1.1 + Math.min(0.8, data.watts / 40)).toFixed(2);
+      const warmColor = data.effectiveRh >= 75 ? '#fb923c' : (data.effectiveRh >= 55 ? '#f97316' : '#fbbf24');
+      const coolStrokeW = (1.4 + Math.min(1.4, Math.max(0, 38 - data.tMidWall) * 0.045)).toFixed(2);
+      const coolColor = data.tMidWall < 32 ? '#7dd3fc' : '#38bdf8';
+      const vaporDotOp = (0.25 + rhNorm * 0.70).toFixed(2);
+      const vaporDotR = (2.0 + rhNorm * 1.4).toFixed(1);
+
+      const pathUp = `M 210 ${plumeStartY.toFixed(0)} L 210 ${data.isVentilating ? 6 : 103}`;
+      const pathLeft = `M 192 103 L ${innerLeft + 11} 103 L ${innerLeft + 11} 274`;
+      const pathRight = `M 228 103 L ${innerRight - 11} 103 L ${innerRight - 11} 274`;
+      const pathIntake = entrancePos === 'side'
+        ? `M ${entCenterX.toFixed(0)} 310 L ${entCenterX.toFixed(0)} 285 L 210 285 L 210 256`
+        : `M 210 310 L 210 264`;
+
+      const airflowHTML = data.isVentilating
+        ? `
+          <path d="${pathIntake}" fill="none" stroke="${coolColor}" stroke-width="${coolStrokeW}" class="flow-stream" style="--flow-dur:${flowDur}s;" marker-end="url(#arrowCool-${svgId})"/>
+          <path d="M 210 ${plumeStartY.toFixed(0)} L 210 92" fill="none" stroke="${warmColor}" stroke-width="${warmStrokeW}" class="flow-stream" style="--flow-dur:${flowDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M 210 90 L 210 6" fill="none" stroke="${warmColor}" stroke-width="${warmStrokeW}" class="flow-stream" style="--flow-dur:${flowDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M 192 103 L ${innerLeft + 14} 103" fill="none" stroke="${warmColor}" stroke-width="1.3" opacity="0.55" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M 228 103 L ${innerRight - 14} 103" fill="none" stroke="${warmColor}" stroke-width="1.3" opacity="0.55" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M ${innerLeft + 11} 112 L ${innerLeft + 11} 274" fill="none" stroke="${coolColor}" stroke-width="${coolStrokeW}" opacity="0.65" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowCool-${svgId})"/>
+          <path d="M ${innerRight - 11} 112 L ${innerRight - 11} 274" fill="none" stroke="${coolColor}" stroke-width="${coolStrokeW}" opacity="0.65" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowCool-${svgId})"/>
+          <circle r="${vaporDotR}" fill="#bae6fd" opacity="${vaporDotOp}"><animateMotion dur="${flowDur}s" repeatCount="indefinite" path="${pathUp}"/></circle>
+          <circle r="${vaporDotR}" fill="#fed7aa" opacity="${vaporDotOp}"><animateMotion dur="${flowDur}s" begin="-${(parseFloat(flowDur) * 0.5).toFixed(2)}s" repeatCount="indefinite" path="${pathUp}"/></circle>
+          <circle r="2.2" fill="${coolColor}" opacity="0.85"><animateMotion dur="${flowDur}s" repeatCount="indefinite" path="${pathIntake}"/></circle>
+        `
+        : `
+          <path d="M 210 ${plumeStartY.toFixed(0)} L 210 106" fill="none" stroke="${warmColor}" stroke-width="${warmStrokeW}" class="flow-stream" style="--flow-dur:${flowDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M 192 103 L ${innerLeft + 14} 103" fill="none" stroke="${warmColor}" stroke-width="1.6" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M 228 103 L ${innerRight - 14} 103" fill="none" stroke="${warmColor}" stroke-width="1.6" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowWarm-${svgId})"/>
+          <path d="M ${innerLeft + 11} 112 L ${innerLeft + 11} 274" fill="none" stroke="${coolColor}" stroke-width="${coolStrokeW}" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowCool-${svgId})"/>
+          <path d="M ${innerRight - 11} 112 L ${innerRight - 11} 274" fill="none" stroke="${coolColor}" stroke-width="${coolStrokeW}" class="flow-stream" style="--flow-dur:${wallDropDur}s;" marker-end="url(#arrowCool-${svgId})"/>
+          <circle r="${vaporDotR}" fill="#bae6fd" opacity="${vaporDotOp}"><animateMotion dur="${flowDur}s" repeatCount="indefinite" path="${pathUp}"/></circle>
+          <circle r="2.2" fill="${coolColor}" opacity="0.8"><animateMotion dur="${wallDropDur}s" repeatCount="indefinite" path="${pathLeft}"/></circle>
+          <circle r="2.2" fill="${coolColor}" opacity="0.8"><animateMotion dur="${wallDropDur}s" begin="-${(parseFloat(wallDropDur) * 0.5).toFixed(2)}s" repeatCount="indefinite" path="${pathRight}"/></circle>
+        `;
+
+      const leftCoverW = 196 - coverLeft;
+      const rightCoverW = (coverLeft + coverWidth) - 224;
+
+      svg.innerHTML = `
+        <defs>
+          <marker id="arrowWarm-${svgId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="${warmColor}"/>
+          </marker>
+          <marker id="arrowCool-${svgId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="${coolColor}"/>
+          </marker>
+        </defs>
+
+        <!-- Outer Telescoping Roof Cap & Top Insulation -->
+        <rect x="${roofLeft}" y="14" width="${roofWidth}" height="72" rx="4" fill="#78350f" stroke="#b45309" stroke-width="1.5"/>
+        ${rTopAdded > 0 ? `<rect x="${coverLeft}" y="22" width="${coverWidth}" height="54" rx="2" fill="#f472b6" opacity="0.28" stroke="#f472b6" stroke-dasharray="4,2"/>` : ''}
+        ${data.isVentilating ? `<rect x="196" y="12" width="28" height="84" fill="#0b1120" stroke="#a855f7" stroke-width="1.5" stroke-dasharray="3,2"/>` : ''}
+        <text x="210" y="46" text-anchor="middle" fill="#fbcfe8" font-size="10.5" font-weight="700">${topLabel}</text>
+        <text x="210" y="64" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="600">Ceiling: ${data.tCeiling.toFixed(1)}°F • Center RH: ${data.effectiveRh.toFixed(0)}%</text>
+
+        <!-- Inner Cover (Sealed or Vented) -->
+        ${data.isVentilating
+          ? `<rect x="${coverLeft}" y="86" width="${leftCoverW}" height="10" fill="#92400e"/><rect x="224" y="86" width="${rightCoverW}" height="10" fill="#92400e"/>`
+          : `<rect x="${coverLeft}" y="86" width="${coverWidth}" height="10" fill="#92400e"/>`}
+
+        <!-- Optional Exterior Wall Insulation -->
+        ${hasWallInsul ? `
+          <rect x="${46 + boxInset}" y="96" width="24" height="196" fill="#38bdf8" opacity="0.24" stroke="#38bdf8" stroke-dasharray="3,2"/>
+          <rect x="${350 - boxInset}" y="96" width="24" height="196" fill="#38bdf8" opacity="0.24" stroke="#38bdf8" stroke-dasharray="3,2"/>
+          <text x="${58 + boxInset}" y="196" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-weight="700" transform="rotate(-90 ${58 + boxInset} 196)">R-${rWallAdded} INSUL</text>
+          <text x="${362 - boxInset}" y="196" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-weight="700" transform="rotate(90 ${362 - boxInset} 196)">R-${rWallAdded} INSUL</text>
+        ` : ''}
+
+        <!-- 3/4-inch Wooden Hive Walls -->
+        <rect x="${wallXLeft}" y="96" width="12" height="196" fill="#b45309"/>
+        <rect x="${wallXRight - 12}" y="96" width="12" height="196" fill="#b45309"/>
+        ${seamHTML}
+
+        <!-- Bottom Board (Solid Wood vs Open Screened) -->
+        ${isScreenedBottom
+          ? `<rect x="${coverLeft}" y="292" width="14" height="12" fill="#92400e"/>
+             <rect x="${coverLeft + coverWidth - 14}" y="292" width="14" height="12" fill="#92400e"/>
+             <line x1="${coverLeft + 14}" y1="297" x2="${coverLeft + coverWidth - 14}" y2="297" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="3,3"/>`
+          : `<rect x="${coverLeft}" y="292" width="${botLeftW.toFixed(1)}" height="12" fill="#92400e"/>
+             <rect x="${gapRight.toFixed(1)}" y="292" width="${botRightW.toFixed(1)}" height="12" fill="#92400e"/>`}
+        <text x="210" y="321" text-anchor="middle" fill="#94a3b8" font-size="10">${frameCount}-Fr ${isDoubleDeep ? 'Double' : 'Single'} (${isScreenedBottom ? 'Screened' : (entrancePos === 'side' ? 'Side' : 'Center')}) • ${data.cfm.toFixed(2)} CFM</text>
+
+        <!-- End-on Frames -->
+        ${framesHTML}
+
+        <!-- Animated Convective Air Currents & Vapor Tracers -->
+        ${airflowHTML}
+
+        <!-- Bee Cluster & Core -->
+        <ellipse cx="210" cy="${cy}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#f59e0b" opacity="0.88" stroke="#d97706" stroke-width="2"/>
+        ${broodMode ? `<ellipse cx="210" cy="${cy}" rx="${(rx * 0.48).toFixed(1)}" ry="${(ry * 0.48).toFixed(1)}" fill="#ef4444" opacity="0.92"/>` : ''}
+        <text x="210" y="${cy - 3}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">${data.coreTemp.toFixed(0)}°F Core</text>
+        <text x="210" y="${cy + 11}" text-anchor="middle" fill="#fef3c7" font-size="9" font-weight="600">${broodMode ? 'Brood' : 'Broodless'} • ${clusterSize.charAt(0).toUpperCase() + clusterSize.slice(1)}</text>
+
+        ${moistureHTML}
+      `;
+    }
+
+    function renderMetrics(containerId, badgeId, data) {
+      const badge = document.getElementById(badgeId);
+      if (data.ceilingFrost || data.midWallFrost) {
+        badge.className = 'badge frost';
+        badge.textContent = data.ceilingFrost ? 'Ceiling/Wall Frost' : 'Mid-Wall Frost';
+      } else if (data.ceilingWet || data.midWallWet) {
+        badge.className = 'badge wet';
+        badge.textContent = data.ceilingWet ? 'Ceiling Condensation' : 'Mid-Wall Condensation';
+      } else {
+        badge.className = 'badge dry';
+        badge.textContent = 'Mid-Walls Dry';
+      }
+
+      document.getElementById(containerId).innerHTML = `
+        <div class="metric">
+          <div class="val">${data.tMidWall.toFixed(1)}°F</div>
+          <div class="lbl">Mid-Wall Surface</div>
+        </div>
+        <div class="metric">
+          <div class="val">${data.outerDewPoint.toFixed(1)}°F</div>
+          <div class="lbl">Outer DP (${data.outerRh.toFixed(0)}% RH)</div>
+        </div>
+        <div class="metric">
+          <div class="val">${data.honeyLbPerWeek.toFixed(2)} lb/wk</div>
+          <div class="lbl">${data.watts.toFixed(1)} W • ${data.vaporGhr.toFixed(2)} g/hr</div>
+        </div>
+        <div class="metric extra-detail">
+          <div class="val">${data.tCavUpper.toFixed(1)}°F / ${data.tOuterMean.toFixed(1)}°F</div>
+          <div class="lbl">Center / Outer Channel Air</div>
+        </div>
+        <div class="metric extra-detail">
+          <div class="val">${data.cfm.toFixed(2)} CFM</div>
+          <div class="lbl">Airflow (${data.ach.toFixed(1)} ACH • τ=${data.tauHours.toFixed(1)}h)</div>
+        </div>
+        <div class="metric extra-detail">
+          <div class="val">${data.tBottom.toFixed(1)}°F</div>
+          <div class="lbl">Bottom Board Floor</div>
+        </div>
+        <div class="metric extra-detail">
+          <div class="val">${data.honeyLbPerMonth.toFixed(1)} lb</div>
+          <div class="lbl">30-Day Honey Burn</div>
+        </div>
+        <div class="metric extra-detail">
+          <div class="val">${data.totalHoneyLb.toFixed(0)} lb</div>
+          <div class="lbl">Est. Active Stores</div>
+        </div>
+        <div class="metric extra-detail">
+          <div class="val">${Math.round(data.honeyDaysLeft)} days</div>
+          <div class="lbl">Est. Stores Duration</div>
+        </div>
+        <div class="metric extra-detail full-span">
+          <div class="val">~${data.lifeLow}–${data.lifeHigh} days (${data.wearLabel})</div>
+          <div class="lbl">Est. Winter Bee Lifespan • Scaled to per-bee shivering load (assumes low Varroa &amp; good fall nutrition)</div>
+        </div>
+      `;
+    }
+
+    function update() {
+      const tOut = parseFloat(tempSlider.value);
+      const rh = parseFloat(rhSlider.value);
+      const elapsedHours = parseFloat(snapSlider.value);
+      const rTopA = parseFloat(topASlider.value);
+      const rWallA = parseFloat(wallASlider.value);
+      const lowA = parseFloat(lowASlider.value);
+      const rTopB = parseFloat(topBSlider.value);
+      const rWallB = parseFloat(wallBSlider.value);
+      const lowB = parseFloat(lowBSlider.value);
+      const ventB = parseFloat(ventBSlider.value);
+
+      const tPreSnap = Math.max(tOut + 15.0, 35.0);
+      document.getElementById('tempVal').textContent = `${tOut}°F`;
+      document.getElementById('rhVal').textContent = `${rh}%`;
+      document.getElementById('snapStartVal').textContent = `${tPreSnap.toFixed(0)}°F`;
+      document.getElementById('snapTargetVal').textContent = `${tOut}°F`;
+
+      document.getElementById('topAVal').textContent = `R-${rTopA}`;
+      document.getElementById('wallAVal').textContent = rWallA === 0 ? 'R-0 (Wood)' : `R-${rWallA}`;
+      document.getElementById('lowAVal').textContent = `${lowA.toFixed(1)} sq. in.`;
+
+      document.getElementById('topBVal').textContent = `R-${rTopB}`;
+      document.getElementById('wallBVal').textContent = rWallB === 0 ? 'R-0 (Wood)' : `R-${rWallB}`;
+      document.getElementById('lowBVal').textContent = `${lowB.toFixed(1)} sq. in.`;
+      document.getElementById('ventBVal').textContent = `${ventB.toFixed(1)} sq. in.`;
+
+      document.getElementById('titleA').textContent = `Hive A: R-${rTopA} Top + ${rWallA === 0 ? 'R-1 Wood Walls' : `R-${rWallA} Insulated Walls`}`;
+      document.getElementById('titleB').textContent = `Hive B: R-${rTopB} Top + ${rWallB === 0 ? 'R-1 Wood Walls' : `R-${rWallB} Insulated Walls`}`;
+
+      const hiveA = simulateHive(tOut, rh, rTopA, rWallA, lowA, false, 0, elapsedHours);
+      const hiveB = simulateHive(tOut, rh, rTopB, rWallB, lowB, hiveBVentilating, ventB, elapsedHours);
+
+      renderHiveSVG('svgA', tOut, rTopA, rWallA, lowA, 0, hiveA);
+      renderHiveSVG('svgB', tOut, rTopB, rWallB, lowB, ventB, hiveB);
+
+      renderMetrics('metricsA', 'badgeA', hiveA);
+      renderMetrics('metricsB', 'badgeB', hiveB);
+
+      document.getElementById('snapTimeVal').textContent = isSteadyState
+        ? `Steady State • ${tOut}°F`
+        : `${elapsedHours.toFixed(1)} hrs • A: ${hiveA.tEffectiveOut.toFixed(1)}°F | B: ${hiveB.tEffectiveOut.toFixed(1)}°F`;
+    }
+
+    [tempSlider, rhSlider, topASlider, wallASlider, lowASlider, topBSlider, wallBSlider, lowBSlider, ventBSlider].forEach(el => {
+      el.addEventListener('input', update);
+    });
+    update();
+  </script>
+</body>
+</html>
