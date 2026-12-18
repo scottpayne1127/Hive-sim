@@ -1,1 +1,68 @@
-BEEHIVE. (October 5, 1852) — US Patent 9,300 — The Beehive & Bee Equipment Patent Archive https://share.google/Jbi10gWoXSAQc3qzg
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Condensing vs. Ventilating Beehive Simulator</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 100 100'%3E%3Cpath d='M50 10 Q70 30 50 50 Q30 70 50 90 Q70 70 50 50 Q30 30 50 10' fill='%23eab308'/%3E%3C/svg%3E">
+    <style>
+        :root
+ {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --warm: #f97316;
+            --brood: #ef4444;
+            --dry: #22c55e;
+            --wet: #3b82f6;
+            --frost: #bae6fd;
+            --vent: #85f57;
+        }
+        * {
+            box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif;
+        }
+        body {
+            margin: 0; padding: 16px;
+            background-color: var(--bg);
+            color: var(--text);
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cg fill='rgba(255,255,255,0.03)'%3E%3Cpath d='M0 10 L10 0 L20 0 L10 10 Z'/%3E%3C/g%3E%3C/svg%3E");
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            max-width: 1140px;
+            width:
+            100%;
+            margin: 0 auto;
+        }
+        h1 {
+            font-size: 1.35rem;
+            margin: 0 0 14px;
+            line-height: 1.4;
+            
+        }
+        .subtitle {
+            color: var(--muted);
+            font-size: 0.85rem;
+            margin-bottom: 14px;
+            line-height: 1.4;
+        }
+
+        .expand-bar {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .expand-btn.visible {
+            display: flex;
+            margin-left: auto;
+        }
+        .back-btn {
+            padding: 7px 14px;
+            border-radius: 8px;
+            background:
